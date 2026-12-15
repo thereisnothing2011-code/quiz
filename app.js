@@ -1,3 +1,48 @@
+import { localApiHandler } from './local_api.js';
+
+// Lưu hàm fetch gốc của trình duyệt
+const nativeFetch = window.fetch.bind(window);
+
+window.fetch = async (input, init) => {
+  const rawUrl = typeof input === 'string' ? input : input.url;
+
+  // Chuẩn hóa đường dẫn để hỗ trợ cả root (/api/...) lẫn sub-path (/quiz/api/...)
+  const apiIndex = rawUrl.indexOf('/api/');
+  if (apiIndex !== -1) {
+    const cleanUrl = rawUrl.slice(apiIndex); // Ví dụ: "/api/bootstrap"
+    const method = (init && init.method) || (typeof input !== 'string' && input.method) || 'GET';
+
+    let body = init && init.body;
+    if (typeof body === 'string') {
+      try {
+        body = JSON.parse(body);
+      } catch (_) {
+        // Giữ nguyên nếu không phải chuỗi JSON hợp lệ
+      }
+    }
+
+    try {
+      const result = await localApiHandler(cleanUrl, { ...(init || {}), method, body });
+      return new Response(JSON.stringify(result), {
+        status: 200,
+        statusText: 'OK',
+        headers: { 'Content-Type': 'application/json' },
+      });
+    } catch (err) {
+      return new Response(
+        JSON.stringify({ error: err && err.message ? err.message : 'Local API error' }),
+        {
+          status: 400,
+          statusText: 'Bad Request',
+          headers: { 'Content-Type': 'application/json' },
+        }
+      );
+    }
+  }
+
+  // Các request khác (tải ảnh, font, gọi trực tiếp Gemini API...) chạy bình thường
+  return nativeFetch(input, init);
+};
 import { t } from "./i18n.js";
 import { api, escapeHtml, isBrowserStorageMode, parseBulkText, showToast, speak } from "./utils.js";
 import { exportFullBackup, importFullBackup } from "./local_api.js";
